@@ -31,7 +31,7 @@ filtered is a Chrome extension that helps learners stay focused on educational c
 
 1. Clone or download this repository:
    ```bash
-   git clone https://github.com/nybzmr/filtered.git
+   git clone https://github.com/theminacious/filtered.git
    ```
 2. Open [chrome://extensions](chrome://extensions) in your browser.  
 3. Enable **Developer Mode** (top right).  
@@ -96,7 +96,3 @@ Pull requests are welcome! To contribute:
 5. Open a pull request  
 
 ---
-
-## 🙌 Acknowledgments
-
-Created with passion by [Nayaab Zameer](https://github.com/nybzmr).
