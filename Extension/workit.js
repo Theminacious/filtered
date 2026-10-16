@@ -20,9 +20,9 @@ let activated = true;
 //     }, 1000)
 // }
 async function updateStat() {
-    await chrome.storage.local.get(["resting"], (result) => {
-        activated = !result.resting;
-    })
+    const result = await chrome.storage.local.get(["resting"]);
+    activated = !result.resting;
+    return activated;
 }
 
 
@@ -38,6 +38,17 @@ requestIdleCallback(() => {
         if (msg.type === "STOP_BREAK") {
             console.log("[Content Script] Received STOP_BREAK");
             sendResponse({ status: "Break stopped" });
+            runIt();
+        }
+
+        if (msg.type === "PROFILE_UPDATED") {
+            console.log("[Content Script] Profile updated; refreshing filter");
+            flag = false;
+            titles = [];
+            loadedShit = 0;
+            loop = 0;
+            currentTitle = [];
+            sendResponse({ status: "Profile refresh started" });
             runIt();
         }
     });
@@ -103,8 +114,8 @@ function removeShorts() {
     })
 }
 
-function repeatingLoop() {
-    updateStat();
+async function repeatingLoop() {
+    await updateStat();
     if (activated) {
         setTimeout(function () {
             if (titles.length == 0) {
@@ -127,23 +138,57 @@ function getYouTubeID(url) {
   return m ? m[1] : null;
 }
 
+function getFeedItems() {
+    const contents = document.getElementById("contents");
+    if (!contents) {
+        return [];
+    }
+
+    return Array.from(contents.querySelectorAll("ytd-rich-item-renderer, ytd-rich-grid-media"));
+}
+
+function getFeedTitle(item) {
+    const title = item.querySelector(
+        "a#video-title-link, yt-formatted-string#video-title, h3 a, yt-lockup-metadata-view-model h3"
+    );
+    return title?.textContent.trim() || "";
+}
+
+function classifyLocally(title, userContext) {
+    const text = title.toLowerCase();
+    const blocked = /music|song|official video|comedy|funny|vlog|prank|celebrity|drama|reaction|gossip|cricket|movie|trailer|recipe|challenge/.test(text);
+    const interests = userContext.toLowerCase().split(/[^a-z0-9]+/).filter(word => word.length > 3);
+    const matchesInterest = interests.some(word => text.includes(word));
+    const educational = /learn|tutorial|course|explained|how to|guide|programming|coding|python|javascript|science|math|technology|development/.test(text);
+    return !blocked && (matchesInterest || educational);
+}
+
 
 async function getTitles() {
     console.log("get Titles func")
     console.log(activated);
-    updateStat();
+    await updateStat();
     console.log(activated);
     if (activated) {
         console.log("Attempting to remove titles...")
         // await repeatingLoop()
-        titles = Array.from(document.querySelectorAll('ytd-rich-grid-media yt-formatted-string#video-title'))
-            .map(el => el.textContent.trim())
+        const feedItems = getFeedItems();
+        titles = feedItems.map(getFeedTitle).filter(Boolean);
+        console.log("Detected YouTube titles:", titles.length);
+
+        if (titles.length === 0) {
+            return;
+        }
 
         if (titles.length > 0 && !flag) {
             console.log("Initialised....")
-            document.querySelector("ytd-continuation-item-renderer").remove();
+            document.querySelectorAll("ytd-continuation-item-renderer").forEach((element) => element.remove());
             removeShorts();
-            loadedShit = document.getElementById("contents").children.length;
+            const contents = document.getElementById("contents");
+            if (!contents) {
+                return;
+            }
+            loadedShit = contents.children.length;
             console.log(loadedShit, " videos");
             flag = true
             let el1 = document.querySelector('ytd-mini-guide-entry-renderer[aria-label="Shorts"]');
@@ -155,7 +200,7 @@ async function getTitles() {
                 el2.remove();
             }
 
-            elements = document.getElementById("contents").querySelectorAll("ytd-rich-item-renderer");
+            const elements = getFeedItems();
             elements.forEach(el => {
                 el.classList.add("showBox");
             })
@@ -163,23 +208,16 @@ async function getTitles() {
         }
 
         if (flag) {
-            elo = document.getElementById("contents").querySelectorAll(".showBox")
-            elements = []
+            const elo = document.getElementById("contents").querySelectorAll(".showBox")
+            const elements = []
             elo.forEach(el => {
-                if (el.querySelector("ytd-ad-slot-renderer") == null && el.querySelector("yt-lockup-view-model") == null) {
+                if (el.querySelector("ytd-ad-slot-renderer") == null && getFeedTitle(el)) {
                     elements.push(el);
                 } else {
                     el.style.display = "none"
                 }
             })
-            showTitle = []
-            elements.forEach(el => {
-                element = el.querySelector("yt-formatted-string#video-title")
-                if (element) {
-                    showTitle.push(element)
-                }
-            })
-            showTitle = showTitle.map(el => el.textContent.trim())
+            const showTitle = elements.map(getFeedTitle);
             console.log("loop: ", loop)
             loop = loop + 1;
 
@@ -191,7 +229,9 @@ async function getTitles() {
                 } else {
                     userContext = result.aboutMe;
                 }
-                let ans = await apiCall(`You are a classifier that determines whether YouTube videos are educational *for a specific user*.
+                let ans;
+                try {
+                    ans = await apiCall(`You are a classifier that determines whether YouTube videos are educational *for a specific user*.
                     Task:
                     Given:
                     1. A userContext string describing the user's background, interests, age, and learning goals.
@@ -223,6 +263,10 @@ async function getTitles() {
                     
                     Input:
                     ${showTitle}`);
+                } catch (error) {
+                    console.error("Gemini classification failed; using local title filtering.", error);
+                    ans = showTitle.map(title => classifyLocally(title, userContext));
+                }
 
                 console.log("Gemini Response: ", ans);
                 for (let i = 0; i < elements.length; i++) {
@@ -275,7 +319,7 @@ let titleList = []
 let currentTitleName = ""
 
 async function getTitleCurrentVideo() {
-    updateStat();
+    await updateStat();
     if (activated) {
         currentTitle = document.querySelectorAll('h1.ytd-watch-metadata yt-formatted-string.ytd-watch-metadata');
 
@@ -284,7 +328,7 @@ async function getTitleCurrentVideo() {
             currentTitleName = currentTitle[0].textContent
             console.log(currentTitleName)
             document.querySelector("ytd-reel-shelf-renderer").remove();
-            sideVideos = document.querySelectorAll('ytd-compact-video-renderer')
+            const sideVideos = document.querySelectorAll('ytd-compact-video-renderer')
             let sideTitles = []
             for (let i = 0; i < sideVideos.length; i++) {
                 const e = sideVideos[i];
@@ -355,8 +399,8 @@ async function getTitleCurrentVideo() {
     }
 }
 
-function titleLoopCurrentVideo() {
-    updateStat();
+async function titleLoopCurrentVideo() {
+    await updateStat();
     if (activated) {
         setTimeout(function () {
             if (currentTitle.length == 0) {
@@ -380,7 +424,7 @@ async function runIt() {
         rickRoll()
     } else if (pattern2.test(tabUrl)) {
         console.log("watch")
-        updateStat();
+        await updateStat();
         if (activated) {
             titleLoopCurrentVideo()
 
@@ -395,7 +439,7 @@ async function runIt() {
 
     } else if (pattern.test(tabUrl)) {
         console.log("home")
-        updateStat();
+        await updateStat();
         if (activated) {
             if (!flag) {
                 console.log("intialise home")
@@ -433,7 +477,15 @@ async function apiCall(prompt) {
 
 
     const data = await response.json();
-    const generatedText = data?.candidates?.[0]?.content?.parts?.[0]?.text.toLowerCase();
+    if (!response.ok) {
+        throw new Error(data?.error?.message || `Gemini request failed with status ${response.status}`);
+    }
+
+    const generatedText = data?.candidates?.[0]?.content?.parts?.[0]?.text?.toLowerCase();
+    if (!generatedText) {
+        throw new Error("Gemini returned no classification result");
+    }
+
     console.log(generatedText)
     const match = generatedText.match(/\[.*\]/s);
     const array = match ? JSON.parse(match[0].replace(/false/g, 'false').replace(/true/g, 'true')) : [];

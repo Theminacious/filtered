@@ -35,7 +35,7 @@ filtered is a Chrome extension that helps learners stay focused on educational c
    ```
 2. Open [chrome://extensions](chrome://extensions) in your browser.  
 3. Enable **Developer Mode** (top right).  
-4. Click **Load unpacked** and select the `filtered` folder.  
+4. Click **Load unpacked** and select the `filtered/Extension` folder, which contains `manifest.json`.
 
 ---
 

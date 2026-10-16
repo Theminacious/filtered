@@ -1,8 +1,22 @@
-document.querySelector('.update').addEventListener('click', function (e) {
+document.querySelector('form').addEventListener('submit', function (e) {
     e.preventDefault();
     const about = document.querySelector('textarea').value;
     chrome.storage.local.set({ aboutMe: about }, () => {
-        alert("Updated!");
+        chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
+            const activeTab = tabs[0];
+            if (!activeTab?.id || !activeTab.url?.includes("youtube.com")) {
+                alert("Profile updated. Open YouTube to apply it.");
+                return;
+            }
+
+            chrome.tabs.reload(activeTab.id, {}, () => {
+                if (chrome.runtime.lastError) {
+                    alert("Profile saved, but YouTube could not be refreshed.");
+                    return;
+                }
+                alert("Profile updated. YouTube is refreshing.");
+            });
+        });
     });
 });
 chrome.storage.local.get(["aboutMe"], (result) => {
@@ -19,8 +33,6 @@ chrome.storage.local.get(["points"], (result) => {
         document.querySelector('#pointsTime').textContent = "00:30";
     }
 });
-
-chrome.storage.local.set({ points: "10:00" });
 
 // use points
 const time = document.getElementById("pointsTime")

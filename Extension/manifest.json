@@ -3,14 +3,17 @@
   "version": "0.6.0" ,
   "description": "Fix your algorithm, smartly",
   "permissions": ["storage", "tabs", "activeTab", "scripting"],
-  "host_permissions": ["https://*.youtube.com/*"],
+  "host_permissions": [
+    "https://*.youtube.com/*",
+    "https://generativelanguage.googleapis.com/*"
+  ],
   "background":{
     "service_worker" : "service_worker.js"
   },
   "content_scripts": [
     {
       "matches": ["https://*.youtube.com/*"],
-      "js": ["workIt.js"],
+      "js": ["workit.js"],
       "type": "module",
       "run_at": "document_idle"
     }

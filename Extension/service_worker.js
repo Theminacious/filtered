@@ -21,7 +21,7 @@ chrome.tabs.query({
 }, async function (tabs) {
   if (pattern.test(tabs[0].url)) {
     await chrome.scripting.executeScript({
-      files: ["workIt.js"],
+      files: ["workit.js"],
       target: { tabId: tabs[0].id },
     });
   }
